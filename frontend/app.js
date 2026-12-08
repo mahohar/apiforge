@@ -1,10 +1,11 @@
 const API_GATEWAY_URL = "https://YOUR-WORKER-NAME.YOUR-SUBDOMAIN.workers.dev/";
 const $ = id => document.getElementById(id);
 const state = { response: "" };
+const HISTORY_KEY = "apiforge_request_history_v1";
 
 function toast(message) {
   const el = $("toast"); el.textContent = message; el.classList.add("show");
-  setTimeout(() => el.classList.remove("show"), 2300);
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => el.classList.remove("show"), 2300);
 }
 function addRow(type, key = "", value = "") {
   const row = document.createElement("div"); row.className = "kv-row";
@@ -36,6 +37,37 @@ function renderSnippets() {
   $("jsCode").textContent = "const response = await fetch(" + JSON.stringify(r.url || "URL") + ", {\n  method: " + JSON.stringify(r.method) + ",\n  headers: " + JSON.stringify(r.headers,null,2) + (bodyAllowed ? ",\n  body: " + JSON.stringify(r.body) : "") + "\n});\nconst data = await response.json();";
   $("pythonCode").textContent = "import requests\nresponse = requests.request(\n    " + JSON.stringify(r.method) + ", " + JSON.stringify(r.url || "URL") + ",\n    headers=" + JSON.stringify(r.headers) + (bodyAllowed ? ",\n    data=" + JSON.stringify(r.body) : "") + "\n)\nprint(response.status_code)\nprint(response.text)";
 }
+function readHistory() {
+  try { const value = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]"); return Array.isArray(value) ? value : []; }
+  catch { return []; }
+}
+function saveHistory(item) {
+  // Deliberately store only method, URL, status and time. Never persist headers, tokens or bodies.
+  const history = [item, ...readHistory().filter(x => !(x.url === item.url && x.method === item.method))].slice(0,20);
+  try { localStorage.setItem(HISTORY_KEY, JSON.stringify(history)); } catch {}
+}
+function showHistory() {
+  const old = $("historyDialog"); if (old) old.remove();
+  const dialog = document.createElement("div"); dialog.id = "historyDialog"; dialog.className = "history-backdrop";
+  const card = document.createElement("section"); card.className = "history-card";
+  const head = document.createElement("div"); head.className = "history-heading";
+  const title = document.createElement("strong"); title.textContent = "Recent requests";
+  const actions = document.createElement("div");
+  const clear = document.createElement("button"); clear.textContent = "Clear history"; clear.onclick = () => { localStorage.removeItem(HISTORY_KEY); showHistory(); };
+  const close = document.createElement("button"); close.textContent = "Close"; close.onclick = () => dialog.remove();
+  actions.append(clear,close); head.append(title,actions); card.append(head);
+  const items = readHistory();
+  if (!items.length) { const empty = document.createElement("p"); empty.className = "history-empty"; empty.textContent = "No requests yet. Send an API request and it will appear here."; card.append(empty); }
+  items.forEach(item => {
+    const row = document.createElement("button"); row.className = "history-item";
+    const method = document.createElement("b"); method.textContent = item.method;
+    const url = document.createElement("span"); url.textContent = item.url;
+    const meta = document.createElement("small"); meta.textContent = (item.status || "Completed") + " · " + new Date(item.at).toLocaleString();
+    row.append(method,url,meta); row.onclick = () => { $("url").value = item.url; $("method").value = item.method; renderSnippets(); dialog.remove(); toast("Request loaded. Add credentials if required."); };
+    card.append(row);
+  });
+  dialog.append(card); dialog.addEventListener("click", e => { if (e.target === dialog) dialog.remove(); }); document.body.append(dialog);
+}
 document.querySelectorAll("[data-tab]").forEach(btn => btn.addEventListener("click", () => {
   document.querySelectorAll("[data-tab]").forEach(x => x.classList.toggle("active", x === btn));
   ["params","headers","body","import"].forEach(tab => $(tab + "Pane").classList.toggle("hidden", tab !== btn.dataset.tab));
@@ -49,7 +81,6 @@ document.querySelectorAll("[data-add]").forEach(btn => btn.addEventListener("cli
 $("url").addEventListener("input", renderSnippets);
 $("method").addEventListener("change", renderSnippets);
 $("bodyInput").addEventListener("input", renderSnippets);
-
 $("clearBtn").onclick = () => {
   $("url").value = ""; $("method").value = "GET"; $("paramsRows").innerHTML = ""; $("headersRows").innerHTML = "";
   $("bodyInput").value = ""; $("curlInput").value = ""; $("statusValue").textContent = "—";
@@ -61,18 +92,18 @@ $("clearBtn").onclick = () => {
 $("importBtn").onclick = () => {
   try {
     const command = $("curlInput").value.trim();
-    const urlMatch = command.match(/(?:curl\s+)?(?:'([^']+)'|"([^"]+)"|(https?:\/\/\S+))/);
-    if (!urlMatch) throw new Error("No URL found");
-    $("url").value = urlMatch[1] || urlMatch[2] || urlMatch[3];
-    const methodMatch = command.match(/-X\s+['"]?(GET|POST|PUT|PATCH|DELETE)['"]?/i);
+    const urlMatch = command.match(/https?:\\/\\/[^\\s'"]+/);
+    if (!urlMatch) throw new Error("No HTTP URL found");
+    $("url").value = urlMatch[0].replace(/[),;]+$/, "");
+    const methodMatch = command.match(/-X\\s+['"]?(GET|POST|PUT|PATCH|DELETE)['"]?/i);
     $("method").value = methodMatch ? methodMatch[1].toUpperCase() : "GET";
     $("headersRows").innerHTML = "";
-    for (const match of command.matchAll(/-H\s+['"]([^'"]+)['"]/g)) {
+    for (const match of command.matchAll(/-H\\s+['"]([^'"]+)['"]/g)) {
       const split = match[1].indexOf(":"); if (split > 0) addRow("headers", match[1].slice(0,split).trim(), match[1].slice(split+1).trim());
     }
-    const dataMatch = command.match(/-d\s+'([^']*)'|-d\s+"([^"]*)"/);
+    const dataMatch = command.match(/--data(?:-raw|-binary)?\\s+['"]([^'"]*)['"]|-d\\s+['"]([^'"]*)['"]/);
     if (dataMatch) { $("bodyInput").value = dataMatch[1] || dataMatch[2]; if ($("method").value === "GET") $("method").value = "POST"; }
-    renderSnippets(); toast("Request imported. Review it before sending.");
+    renderSnippets(); toast("Imported. Review URL, headers and body before sending.");
   } catch (e) { toast("Could not parse cURL: " + e.message); }
 };
 $("sendBtn").onclick = async () => {
@@ -95,17 +126,20 @@ $("sendBtn").onclick = async () => {
     state.response = bodyText; $("responseBody").textContent = bodyText;
     $("responseHeaders").textContent = JSON.stringify(data.headers || {}, null, 2);
     $("responseMessage").textContent = data.error || "Request completed";
+    saveHistory({method:req.method,url:req.url,status:data.upstreamStatus || (response.ok ? "Gateway OK" : response.status),at:Date.now()});
     if (!response.ok || data.error) toast(data.error || "Gateway returned an error.");
   } catch (e) {
-    $("responseBody").textContent = "Could not reach APIForge gateway. Check Worker deployment and CORS settings.\n\n" + e.message;
+    $("responseBody").textContent = "Could not reach APIForge gateway. Check Worker deployment and CORS settings.\\n\\n" + e.message;
     $("responseMessage").textContent = "Gateway connection failed"; toast("Could not reach the API gateway.");
   } finally { btn.disabled = false; btn.innerHTML = 'Send request <span>→</span>'; }
 };
 document.querySelectorAll("[data-copy]").forEach(btn => btn.addEventListener("click", async () => {
-  await navigator.clipboard.writeText($(btn.dataset.copy + "Code").textContent); toast("Snippet copied.");
+  try { await navigator.clipboard.writeText($(btn.dataset.copy + "Code").textContent); toast("Snippet copied."); }
+  catch { toast("Clipboard unavailable. Select and copy the snippet manually."); }
 }));
 $("copyResponse").onclick = async () => {
-  await navigator.clipboard.writeText(state.response || $("responseBody").textContent); toast("Response copied.");
+  try { await navigator.clipboard.writeText(state.response || $("responseBody").textContent); toast("Response copied."); }
+  catch { toast("Clipboard unavailable."); }
 };
-$("historyNav").onclick = () => toast("Request history will be added in a later version.");
+$("historyNav").onclick = showHistory;
 addRow("params"); renderSnippets();
