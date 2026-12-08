@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0b1020" />
+  <meta name="description" content="Build, send and inspect API requests with APIForge." />
+  <title>APIForge — API Builder & Tester</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="#"><span class="brand-mark">A</span><span>API<span class="brand-light">Forge</span><small>API WORKSPACE</small></span></a>
+      <div class="side-label">WORKSPACE</div>
+      <button class="nav-item active"><span>⌘</span> API Builder</button>
+      <button class="nav-item" id="historyNav"><span>◷</span> Request history</button>
+      <div class="side-bottom"><div class="status-dot"></div><span>Local workspace</span><span class="version">v0.1</span></div>
+    </aside>
+    <main class="main">
+      <header class="topbar"><div><div class="eyebrow">DEVELOPER TOOLS / WORKSPACE</div><h1>API Builder</h1></div><div class="top-actions"><span class="secure"><i></i> Session-only credentials</span><a href="https://github.com/mahohar/apiforge" target="_blank" rel="noreferrer">GitHub ↗</a></div></header>
+      <section class="intro"><div><h2>Build. Send. <span>Understand.</span></h2><p>Compose API requests and inspect live responses in one workspace.</p></div><div class="intro-chip">✦ BUILT FOR DEVELOPERS</div></section>
+      <section class="workspace">
+        <div class="panel request-panel">
+          <div class="panel-head"><div><span class="step">01</span><strong>Request builder</strong></div><button class="text-button" id="clearBtn">Clear</button></div>
+          <div class="request-line"><select id="method" aria-label="HTTP method"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option></select><input id="url" type="url" placeholder="https://api.example.com/v1/resource" autocomplete="url" /><button class="send-btn" id="sendBtn">Send request <span>→</span></button></div>
+          <div class="tab-row"><button class="tab active" data-tab="params">Params</button><button class="tab" data-tab="headers">Headers</button><button class="tab" data-tab="body">Body</button><button class="tab" data-tab="import">Import cURL</button></div>
+          <div class="tab-content" id="paramsPane"><div class="subhead"><span>QUERY PARAMETERS</span><button class="add-btn" data-add="params">+ Add</button></div><div id="paramsRows" class="kv-list"></div></div>
+          <div class="tab-content hidden" id="headersPane"><div class="subhead"><span>REQUEST HEADERS</span><button class="add-btn" data-add="headers">+ Add</button></div><div id="headersRows" class="kv-list"></div><p class="hint">Authorization headers are used for this request only. Never share them publicly.</p></div>
+          <div class="tab-content hidden" id="bodyPane"><div class="subhead"><span>JSON REQUEST BODY</span><span class="muted">application/json</span></div><textarea id="bodyInput" spellcheck="false" placeholder='{ "name": "APIForge" }'></textarea></div>
+          <div class="tab-content hidden" id="importPane"><div class="subhead"><span>PASTE A cURL COMMAND</span></div><textarea id="curlInput" spellcheck="false" placeholder="curl -X GET 'https://api.example.com/v1/items'"></textarea><button class="secondary-btn" id="importBtn">Import request</button></div>
+          <div class="notice"><span>ⓘ</span><p>Only test APIs you own or are authorized to use. APIForge does not bypass authentication or access controls.</p></div>
+        </div>
+        <div class="panel response-panel">
+          <div class="panel-head"><div><span class="step">02</span><strong>Response</strong></div><span class="live-label"><i></i> LIVE RESULT</span></div>
+          <div class="response-meta"><div><small>STATUS</small><strong id="statusValue">—</strong></div><div><small>TIME</small><strong id="timeValue">—</strong></div><div><small>SIZE</small><strong id="sizeValue">—</strong></div></div>
+          <div class="response-tabs"><button class="response-tab active" data-response="response">Body</button><button class="response-tab" data-response="responseHeaders">Headers</button></div>
+          <pre id="responseBody" class="response-view"><span class="placeholder">Your API response will appear here.</span></pre>
+          <pre id="responseHeaders" class="response-view hidden"><span class="placeholder">Response headers will appear here.</span></pre>
+          <div class="response-foot"><span id="responseMessage">Waiting for request</span><button class="text-button" id="copyResponse">Copy response</button></div>
+        </div>
+      </section>
+      <section class="panel snippets">
+        <div class="panel-head"><div><span class="step">03</span><strong>Code snippets</strong></div><span class="muted">GENERATED FROM YOUR REQUEST</span></div>
+        <div class="snippet-grid"><div><div class="snippet-head">cURL <button data-copy="curl">Copy</button></div><pre id="curlCode">Build a request to generate a snippet.</pre></div><div><div class="snippet-head">JavaScript <button data-copy="js">Copy</button></div><pre id="jsCode">Build a request to generate a snippet.</pre></div><div><div class="snippet-head">Python <button data-copy="python">Copy</button></div><pre id="pythonCode">Build a request to generate a snippet.</pre></div></div>
+      </section>
+      <footer>APIForge <span>·</span> Test responsibly. Respect API terms, privacy and rate limits.</footer>
+    </main>
+  </div>
+  <div id="toast" class="toast" role="status"></div>
+  <script src="./app.js"></script>
+</body>
+</html>
