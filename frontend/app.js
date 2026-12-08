@@ -1,4 +1,4 @@
-const API_GATEWAY_URL = "https://YOUR-WORKER-NAME.YOUR-SUBDOMAIN.workers.dev/";
+const API_GATEWAY_URL = "https://apiforge.bsapi.workers.dev/";
 const $ = id => document.getElementById(id);
 const state = { response: "" };
 const HISTORY_KEY = "apiforge_request_history_v1";
