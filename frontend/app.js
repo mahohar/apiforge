@@ -92,16 +92,16 @@ $("clearBtn").onclick = () => {
 $("importBtn").onclick = () => {
   try {
     const command = $("curlInput").value.trim();
-    const urlMatch = command.match(/https?:\\/\\/[^\\s'"]+/);
+    const urlMatch = command.match(/https?:\/\/[^\s'"]+/);
     if (!urlMatch) throw new Error("No HTTP URL found");
     $("url").value = urlMatch[0].replace(/[),;]+$/, "");
-    const methodMatch = command.match(/-X\\s+['"]?(GET|POST|PUT|PATCH|DELETE)['"]?/i);
+    const methodMatch = command.match(/-X\s+['"]?(GET|POST|PUT|PATCH|DELETE)['"]?/i);
     $("method").value = methodMatch ? methodMatch[1].toUpperCase() : "GET";
     $("headersRows").innerHTML = "";
-    for (const match of command.matchAll(/-H\\s+['"]([^'"]+)['"]/g)) {
+    for (const match of command.matchAll(/-H\s+['"]([^'"]+)['"]/g)) {
       const split = match[1].indexOf(":"); if (split > 0) addRow("headers", match[1].slice(0,split).trim(), match[1].slice(split+1).trim());
     }
-    const dataMatch = command.match(/--data(?:-raw|-binary)?\\s+['"]([^'"]*)['"]|-d\\s+['"]([^'"]*)['"]/);
+    const dataMatch = command.match(/--data(?:-raw|-binary)?\s+['"]([^'"]*)['"]|-d\s+['"]([^'"]*)['"]/);
     if (dataMatch) { $("bodyInput").value = dataMatch[1] || dataMatch[2]; if ($("method").value === "GET") $("method").value = "POST"; }
     renderSnippets(); toast("Imported. Review URL, headers and body before sending.");
   } catch (e) { toast("Could not parse cURL: " + e.message); }
