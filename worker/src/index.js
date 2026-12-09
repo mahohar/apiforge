@@ -12,7 +12,33 @@ const entity=s=>(s||"").replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&#
 const clean=s=>entity(String(s||"").replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim());
 function meta(h,k){for(const m of h.matchAll(/<meta\b[^>]*>/gi)){const tag=m[0];const name=(tag.match(/\b(?:property|name)\s*=\s*["']([^"']+)["']/i)||[])[1];const value=(tag.match(/\bcontent\s*=\s*["']([^"']*)["']/i)||[])[1];if(name&&name.toLowerCase()===k.toLowerCase()&&value!==undefined)return entity(value)}return ""}
 function jsonLd(h){const a=[];for(const m of h.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)){try{const v=JSON.parse(m[1].trim());for(const x of Array.isArray(v)?v:[v]){if(x&&typeof x==="object")a.push(x);if(Array.isArray(x?.["@graph"]))a.push(...x["@graph"])}}catch{}}return a}
-function metadata(h,page){const ld=jsonLd(h),m=ld.find(x=>/Movie|TVEpisode|TVSeries/i.test(String(x["@type"])))||{};const title=meta(h,"og:title")||m.name||(h.match(/<title[^>]*>([\s\S]*?)<\/title>/i)||[])[1]||"";const desc=meta(h,"og:description")||meta(h,"description")||m.description||"";const image=meta(h,"og:image")||(typeof m.image==="string"?m.image:m.image?.url)||"";const y=String(m.datePublished||meta(h,"article:published_time")||"").slice(0,4);return {title:clean(title),description:clean(desc),poster:image,year:/^\d{4}$/.test(y)?y:null,genres:m.genre?(Array.isArray(m.genre)?m.genre:[m.genre]):[],languages:m.inLanguage?(Array.isArray(m.inLanguage)?m.inLanguage:[m.inLanguage]):[],pageUrl:page}}
+function attrs(tag){const out={};for(const m of tag.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g))out[m[1].toLowerCase()]=entity(m[2]??m[3]??m[4]??"");return out}
+const blockedAction=/\b(download|downloading|stream|streaming|watch now|play now|magnet|torrent|\.mkv|\.mp4|\.avi|\.zip|\.rar|\.7z|\.mp3|\.m3u8|\.mpd|drive\.google|terabox|gofile|mediafire|mega\.nz)\b/i;
+function pageElements(h,page){
+ const base=new URL(page),links=[],buttons=[],images=[],seen=new Set();
+ for(const m of h.matchAll(/<a\b[^>]*>[\s\S]*?<\/a\s*>/gi)){
+  const tag=(m[0].match(/^<a\b[^>]*>/i)||[])[0]||"",a=attrs(tag),label=clean(m[0].replace(/^<a\b[^>]*>/i,"").replace(/<\/a\s*>$/i,""));
+  if(!a.href||!label||blockedAction.test(label+" "+a.href))continue;
+  try{const u=new URL(a.href,base);if(u.origin!==base.origin||seen.has(u.href))continue;seen.add(u.href);links.push({label:label.slice(0,160),url:u.href,rel:a.rel||null})}catch{}
+  if(links.length>=80)break;
+ }
+ for(const m of h.matchAll(/<(button|input)\b[^>]*>/gi)){
+  const tag=m[0],a=attrs(tag),type=(a.type||"").toLowerCase(),label=clean(a["aria-label"]||a.title||a.value||"");
+  if(type==="password"||blockedAction.test(label+" "+(a.name||"")))continue;
+  if(label&&buttons.length<40)buttons.push({label:label.slice(0,120),type:type||"button",disabled:Object.hasOwn(a,"disabled")});
+ }
+ for(const m of h.matchAll(/<img\b[^>]*>/gi)){
+  const a=attrs(m[0]),src=a.src||a["data-src"]||a["data-lazy-src"]||"";
+  if(!src||images.length>=40)continue;
+  try{const u=new URL(src,base);if(!["https:","http:"].includes(u.protocol)||seen.has("img:"+u.href))continue;seen.add("img:"+u.href);images.push({url:u.href,alt:(a.alt||"").slice(0,180),title:a.title||null})}catch{}
+ }
+ const headings=[...h.matchAll(/<h[1-6]\b[^>]*>([\s\S]*?)<\/h[1-6]>/gi)].map(m=>clean(m[1])).filter(Boolean).slice(0,30);
+ const date=meta(h,"article:published_time")||(h.match(/<time\b[^>]*datetime=["']([^"']+)["']/i)||[])[1]||null;
+ const article=(h.match(/<(?:article|main)\b[^>]*>([\s\S]*?)<\/(?:article|main)>/i)||[])[1]||"";
+ const textContent=clean(article||h.replace(/<script\b[\s\S]*?<\/script>/gi," ").replace(/<style\b[\s\S]*?<\/style>/gi," "));
+ return {links,buttons,images,headings,publishedAt:date,contentExcerpt:textContent.slice(0,3500)};
+}
+function metadata(h,page){const ld=jsonLd(h),m=ld.find(x=>/Movie|TVEpisode|TVSeries/i.test(String(x["@type"])))||{};const title=meta(h,"og:title")||m.name||(h.match(/<title[^>]*>([\s\S]*?)<\/title>/i)||[])[1]||"";const desc=meta(h,"og:description")||meta(h,"description")||m.description||"";const image=meta(h,"og:image")||(typeof m.image==="string"?m.image:m.image?.url)||"";const y=String(m.datePublished||meta(h,"article:published_time")||"").slice(0,4);const extra=pageElements(h,page);return {title:clean(title),description:clean(desc),poster:image,year:/^\d{4}$/.test(y)?y:null,genres:m.genre?(Array.isArray(m.genre)?m.genre:[m.genre]):[],languages:m.inLanguage?(Array.isArray(m.inLanguage)?m.inLanguage:[m.inLanguage]):[],pageUrl:page,publishedAt:extra.publishedAt,headings:extra.headings,contentExcerpt:extra.contentExcerpt,images:extra.images,navigationLinks:extra.links,buttons:extra.buttons,linkPolicy:"Same-origin navigation links only; media/download/play destinations are excluded."}}
 function sitemap(xml,base,limit=200){const out=[];for(const m of xml.matchAll(/<url>([\s\S]*?)<\/url>/gi)){const loc=(m[1].match(/<loc>([\s\S]*?)<\/loc>/i)||[])[1];const lm=(m[1].match(/<lastmod>([\s\S]*?)<\/lastmod>/i)||[])[1];if(loc){try{const u=new URL(entity(loc.trim()));if(u.origin===base.origin)out.push({url:u.toString(),lastmod:lm?clean(lm):null})}catch{}}if(out.length>=limit)break}return out}
 function detect(v){const root=Array.isArray(v)?v[0]:v;if(!root||typeof root!=="object")return {format:typeof v,fields:[],mapping:{},confidence:"low"};const keys=Object.keys(root),aliases={title:["title","name","movie_name","post_title","original_title"],poster:["poster","poster_url","image","image_url","thumbnail","cover"],description:["description","overview","summary","content","plot"],year:["year","release_year","releasedate","datepublished"],genres:["genres","genre","categories"],languages:["languages","language","inlanguage"]},mapping={};for(const [k,names] of Object.entries(aliases)){const f=keys.find(x=>names.includes(x.toLowerCase()));if(f)mapping[k]=f}const n=Object.keys(mapping).length;return {format:Array.isArray(v)?"json-array":"json-object",fields:keys,mapping,confidence:n>=3?"high":n?"medium":"low"}}
 function authorized(env,req){if(!env.API_KEYS)return true;const token=(req.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");return !!token&&String(env.API_KEYS).split(",").map(x=>x.trim()).includes(token)}
