@@ -1,114 +1,20 @@
-const MAX_BODY_BYTES = 256_000;
-const MAX_RESPONSE_BYTES = 1_000_000;
-const TIMEOUT_MS = 15_000;
-const METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
-const BLOCKED_HEADERS = new Set(["host","connection","content-length","cookie","set-cookie","origin","referer","accept-encoding","transfer-encoding"]);
-
-function json(data, status = 200, origin = "*") {
-  return new Response(JSON.stringify(data), {status, headers:{
-    "Content-Type":"application/json; charset=utf-8",
-    "Access-Control-Allow-Origin":origin,
-    "Access-Control-Allow-Methods":"POST, OPTIONS",
-    "Access-Control-Allow-Headers":"Content-Type",
-    "Cache-Control":"no-store",
-    "Vary":"Origin"
-  }});
-}
-function privateIPv4(host) {
-  const parts = host.split(".").map(Number);
-  if (parts.length !== 4 || parts.some(n => !Number.isInteger(n) || n < 0 || n > 255)) return false;
-  return parts[0] === 10 || parts[0] === 127 || parts[0] === 0 ||
-    (parts[0] === 169 && parts[1] === 254) ||
-    (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) ||
-    (parts[0] === 192 && parts[1] === 168) ||
-    (parts[0] === 100 && parts[1] >= 64 && parts[1] <= 127) || parts[0] >= 224;
-}
-function validateTarget(raw) {
-  let url;
-  try { url = new URL(raw); } catch { throw new Error("Invalid target URL."); }
-  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  if (url.protocol !== "https:") throw new Error("Only HTTPS targets are allowed.");
-  if (url.username || url.password) throw new Error("Credentials in target URLs are not allowed.");
-  if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
-      host.endsWith(".internal") || host === "metadata.google.internal" ||
-      host === "169.254.169.254" || host === "::1" || host.startsWith("fc") ||
-      host.startsWith("fd") || host.startsWith("fe80:") || privateIPv4(host) ||
-      /^\d+$/.test(host)) throw new Error("Private or local network targets are blocked.");
-  return url;
-}
-export default {
-  async fetch(request, env) {
-    const origin = env.ALLOWED_ORIGIN || "*";
-    if (request.method === "OPTIONS") return new Response(null, {status:204,headers:{
-      "Access-Control-Allow-Origin":origin,"Access-Control-Allow-Methods":"POST, OPTIONS",
-      "Access-Control-Allow-Headers":"Content-Type","Vary":"Origin"
-    }});
-    if (request.method !== "POST") return json({error:"Use POST for APIForge gateway requests."},405,origin);
-    const length = Number(request.headers.get("Content-Length") || 0);
-    if (length > 32_000) return json({error:"Request payload is too large."},413,origin);
-    let input;
-    try { input = await request.json(); } catch { return json({error:"Invalid JSON payload."},400,origin); }
-    if (!input || typeof input.url !== "string" || typeof input.method !== "string")
-      return json({error:"A URL and HTTP method are required."},400,origin);
-    const method = input.method.toUpperCase();
-    if (!METHODS.has(method)) return json({error:"Unsupported HTTP method."},400,origin);
-    let target;
-    try { target = validateTarget(input.url); } catch (error) { return json({error:error.message},400,origin); }
-    const body = typeof input.body === "string" ? input.body : "";
-    if (new TextEncoder().encode(body).length > MAX_BODY_BYTES)
-      return json({error:"Request body exceeds 256 KB."},413,origin);
-    if ((method === "GET" || method === "DELETE") && body)
-      return json({error:"This method does not accept a request body in APIForge."},400,origin);
-    const headers = new Headers();
-    if (input.headers && typeof input.headers === "object" && !Array.isArray(input.headers)) {
-      for (const [key,value] of Object.entries(input.headers)) {
-        if (typeof value !== "string" || key.length > 100 || value.length > 4000) continue;
-        if (BLOCKED_HEADERS.has(key.toLowerCase()) || /[\r\n]/.test(key + value)) continue;
-        try { headers.set(key,value); } catch { return json({error:"Invalid request header."},400,origin); }
-      }
-    }
-    if (body && !headers.has("content-type")) headers.set("Content-Type","application/json");
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(),TIMEOUT_MS);
-    const started = Date.now();
-    try {
-      const upstream = await fetch(target.toString(),{
-        method,headers,body:body || undefined,redirect:"manual",signal:controller.signal
-      });
-      const responseHeaders = {};
-      for (const [key,value] of upstream.headers) {
-        if (!["set-cookie","set-cookie2"].includes(key.toLowerCase())) responseHeaders[key] = value;
-      }
-      if (upstream.status >= 300 && upstream.status < 400) {
-        await upstream.body?.cancel();
-        return json({error:"The API returned a redirect. Redirects are not followed for safety.",upstreamStatus:upstream.status,headers:responseHeaders,durationMs:Date.now()-started},200,origin);
-      }
-      const reader = upstream.body?.getReader(), chunks = [];
-      let total = 0;
-      if (reader) {
-        while (true) {
-          const {done,value} = await reader.read();
-          if (done) break;
-          total += value.byteLength;
-          if (total > MAX_RESPONSE_BYTES) {
-            await reader.cancel();
-            return json({error:"API response exceeded the 1 MB limit.",upstreamStatus:upstream.status,durationMs:Date.now()-started},200,origin);
-          }
-          chunks.push(value);
-        }
-      }
-      const bytes = new Uint8Array(total);
-      let offset = 0;
-      for (const chunk of chunks) { bytes.set(chunk,offset); offset += chunk.length; }
-      const text = new TextDecoder().decode(bytes);
-      let parsed = text;
-      if ((upstream.headers.get("content-type") || "").includes("json")) {
-        try { parsed = JSON.parse(text); } catch {}
-      }
-      return json({upstreamStatus:upstream.status,upstreamStatusText:upstream.statusText,headers:responseHeaders,body:parsed,durationMs:Date.now()-started},200,origin);
-    } catch (error) {
-      const message = error.name === "AbortError" ? "API request timed out after 15 seconds." : "Could not reach target API. Check the URL and API availability.";
-      return json({error:message,durationMs:Date.now()-started},200,origin);
-    } finally { clearTimeout(timer); }
-  }
-};
+const MAX_BYTES=1_000_000, TIMEOUT=15_000;
+const METHODS=new Set(["GET","POST","PUT","PATCH","DELETE"]);
+const BLOCKED=new Set(["host","connection","content-length","cookie","set-cookie","origin","referer","accept-encoding","transfer-encoding"]);
+const cors=o=>({"Access-Control-Allow-Origin":o,"Access-Control-Allow-Methods":"GET, POST, OPTIONS","Access-Control-Allow-Headers":"Content-Type, Authorization","Vary":"Origin"});
+const json=(data,status=200,origin="*")=>new Response(JSON.stringify(data,null,2),{status,headers:{"Content-Type":"application/json; charset=utf-8",...cors(origin),"Cache-Control":"no-store"}});
+function validUrl(raw){let u;try{u=new URL(raw)}catch{throw Error("Invalid URL.")}const h=u.hostname.toLowerCase().replace(/^\[|\]$/g,"");const p=h.split(".").map(Number);const ipv4=p.length===4&&p.every(n=>Number.isInteger(n)&&n>=0&&n<=255);const priv=ipv4&&(p[0]===10||p[0]===127||p[0]===0||(p[0]===169&&p[1]===254)||(p[0]===172&&p[1]>=16&&p[1]<=31)||(p[0]===192&&p[1]===168)||(p[0]===100&&p[1]>=64&&p[1]<=127)||p[0]>=224);if(u.protocol!=="https:"||u.username||u.password)throw Error("Only HTTPS URLs without embedded credentials are allowed.");if(!h||h==="localhost"||h.endsWith(".localhost")||h.endsWith(".local")||h.endsWith(".internal")||h==="169.254.169.254"||h==="::1"||h.startsWith("fc")||h.startsWith("fd")||h.startsWith("fe80:")||priv||/^\d+$/.test(h))throw Error("Private or local network targets are blocked.");return u}
+function config(env){if(!env.SOURCE_CONFIG)return {};try{const v=JSON.parse(env.SOURCE_CONFIG);return v&&typeof v==="object"&&!Array.isArray(v)?v:{}}catch{throw Error("SOURCE_CONFIG must be valid JSON.")}}
+function sourceFor(env,id){const s=config(env)[id];return s&&Array.isArray(s.domains)&&s.domains.length?s:null}
+function allowed(u,s){return s.domains.some(d=>String(d).toLowerCase()===u.hostname.toLowerCase())}
+async function getText(url,accept="text/html,application/xml,text/xml,*/*"){const c=new AbortController(),t=setTimeout(()=>c.abort(),TIMEOUT);try{const r=await fetch(url,{headers:{Accept:accept,"User-Agent":"APIForge-MetadataAdapter/1.0"},redirect:"manual",signal:c.signal});if(r.status>=300&&r.status<400){await r.body?.cancel();throw Error("Source redirected. Verify its new domain and update SOURCE_CONFIG; redirects are not followed.")}if(!r.ok)throw Error("Source returned HTTP "+r.status+".");const reader=r.body?.getReader(),chunks=[];let n=0;if(reader)while(true){const x=await reader.read();if(x.done)break;n+=x.value.byteLength;if(n>MAX_BYTES){await reader.cancel();throw Error("Source response exceeded 1 MB.")}chunks.push(x.value)}const b=new Uint8Array(n);let o=0;for(const x of chunks){b.set(x,o);o+=x.length}return {response:r,text:new TextDecoder().decode(b)}}finally{clearTimeout(t)}}
+const entity=s=>(s||"").replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&#39;|&apos;/g,"'").replace(/&lt;/g,"<").replace(/&gt;/g,">");
+const clean=s=>entity(String(s||"").replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim());
+function meta(h,k){for(const m of h.matchAll(/<meta\b[^>]*>/gi)){const tag=m[0];const name=(tag.match(/\b(?:property|name)\s*=\s*["']([^"']+)["']/i)||[])[1];const value=(tag.match(/\bcontent\s*=\s*["']([^"']*)["']/i)||[])[1];if(name&&name.toLowerCase()===k.toLowerCase()&&value!==undefined)return entity(value)}return ""}
+function jsonLd(h){const a=[];for(const m of h.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)){try{const v=JSON.parse(m[1].trim());for(const x of Array.isArray(v)?v:[v]){if(x&&typeof x==="object")a.push(x);if(Array.isArray(x?.["@graph"]))a.push(...x["@graph"])}}catch{}}return a}
+function metadata(h,page){const ld=jsonLd(h),m=ld.find(x=>/Movie|TVEpisode|TVSeries/i.test(String(x["@type"])))||{};const title=meta(h,"og:title")||m.name||(h.match(/<title[^>]*>([\s\S]*?)<\/title>/i)||[])[1]||"";const desc=meta(h,"og:description")||meta(h,"description")||m.description||"";const image=meta(h,"og:image")||(typeof m.image==="string"?m.image:m.image?.url)||"";const y=String(m.datePublished||meta(h,"article:published_time")||"").slice(0,4);return {title:clean(title),description:clean(desc),poster:image,year:/^\d{4}$/.test(y)?y:null,genres:m.genre?(Array.isArray(m.genre)?m.genre:[m.genre]):[],languages:m.inLanguage?(Array.isArray(m.inLanguage)?m.inLanguage:[m.inLanguage]):[],pageUrl:page}}
+function sitemap(xml,base,limit=200){const out=[];for(const m of xml.matchAll(/<url>([\s\S]*?)<\/url>/gi)){const loc=(m[1].match(/<loc>([\s\S]*?)<\/loc>/i)||[])[1];const lm=(m[1].match(/<lastmod>([\s\S]*?)<\/lastmod>/i)||[])[1];if(loc){try{const u=new URL(entity(loc.trim()));if(u.origin===base.origin)out.push({url:u.toString(),lastmod:lm?clean(lm):null})}catch{}}if(out.length>=limit)break}return out}
+function detect(v){const root=Array.isArray(v)?v[0]:v;if(!root||typeof root!=="object")return {format:typeof v,fields:[],mapping:{},confidence:"low"};const keys=Object.keys(root),aliases={title:["title","name","movie_name","post_title","original_title"],poster:["poster","poster_url","image","image_url","thumbnail","cover"],description:["description","overview","summary","content","plot"],year:["year","release_year","releasedate","datepublished"],genres:["genres","genre","categories"],languages:["languages","language","inlanguage"]},mapping={};for(const [k,names] of Object.entries(aliases)){const f=keys.find(x=>names.includes(x.toLowerCase()));if(f)mapping[k]=f}const n=Object.keys(mapping).length;return {format:Array.isArray(v)?"json-array":"json-object",fields:keys,mapping,confidence:n>=3?"high":n?"medium":"low"}}
+function authorized(env,req){if(!env.API_KEYS)return true;const token=(req.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");return !!token&&String(env.API_KEYS).split(",").map(x=>x.trim()).includes(token)}
+async function sourceApi(req,env,u,o){if(!authorized(env,req))return json({success:false,error:"Valid API key required."},401,o);const id=u.searchParams.get("source")||"",s=sourceFor(env,id);if(!s)return json({success:false,error:"Unknown or unconfigured source."},404,o);if(u.pathname==="/api/source/health"){const checks=[];for(const d of s.domains.slice(0,5)){try{const x=validUrl("https://"+d+(s.healthPath||"/"));const r=await getText(x.toString());checks.push({domain:d,status:"online",httpStatus:r.response.status})}catch(e){checks.push({domain:d,status:"unavailable",error:e.message})}}return json({success:true,source:id,checks},200,o)}const raw=u.searchParams.get("url");if(!raw)return json({success:false,error:"url parameter required."},400,o);let target;try{target=validUrl(raw);if(!allowed(target,s))throw Error("Host is not in this source's exact verified domain allowlist.")}catch(e){return json({success:false,error:e.message},400,o)}try{if(u.pathname==="/api/source/sitemap"){const su=new URL(s.sitemapPath||"/sitemap.xml",target.origin),r=await getText(su.toString(),"application/xml,text/xml");return json({success:true,source:id,sitemap:su.toString(),entries:sitemap(r.text,su,Math.min(Number(u.searchParams.get("limit"))||200,500))},200,o)}if(u.pathname==="/api/source/inspect"){const r=await getText(target.toString()),ct=r.response.headers.get("content-type")||"";if(ct.includes("xml")||target.pathname.endsWith(".xml"))return json({success:true,source:id,kind:"xml",contentType:ct,entries:sitemap(r.text,target,200)},200,o);if(!ct.includes("html")&&!/\.html?$/i.test(target.pathname))return json({success:true,source:id,kind:"other",contentType:ct,note:"Only public HTML metadata is parsed."},200,o);return json({success:true,source:id,kind:"html",contentType:ct,data:metadata(r.text,target.toString())},200,o)}}catch(e){return json({success:false,source:id,error:e.message},502,o)}return json({success:false,error:"Unknown source endpoint."},404,o)}
+export default {async fetch(req,env){const reqOrigin=req.headers.get("Origin")||"",configured=env.ALLOWED_ORIGIN||"*",origin=configured==="*"||!reqOrigin||reqOrigin===configured?configured:"null";if(req.method==="OPTIONS")return new Response(null,{status:204,headers:cors(origin)});const u=new URL(req.url);if(req.method==="GET"&&u.pathname==="/api/health")return json({success:true,name:"APIForge Universal API Platform",version:"0.2.0",status:"online"},200,origin);if(req.method==="GET"&&u.pathname==="/api/sources"){try{return json({success:true,sources:Object.entries(config(env)).map(([id,s])=>({id,domains:s.domains||[],sitemapPath:s.sitemapPath||"/sitemap.xml"}))},200,origin)}catch(e){return json({success:false,error:e.message},500,origin)}}if(req.method==="GET"&&["/api/source/health","/api/source/inspect","/api/source/sitemap"].includes(u.pathname))return sourceApi(req,env,u,origin);if(req.method==="POST"&&u.pathname==="/api/ai/detect-schema"){if(!authorized(env,req))return json({success:false,error:"Valid API key required."},401,origin);let p;try{p=await req.json()}catch{return json({success:false,error:"Invalid JSON body."},400,origin)}return json({success:true,detector:"heuristic-v1",result:detect(p?.response)},200,origin)}if(req.method!=="POST")return json({error:"Use GET for platform routes or POST for gateway requests."},405,origin);if(!authorized(env,req))return json({success:false,error:"Valid API key required."},401,origin);let input;try{input=await req.json()}catch{return json({error:"Invalid JSON payload."},400,origin)}if(!input||typeof input.url!=="string"||typeof input.method!=="string")return json({error:"A URL and HTTP method are required."},400,origin);const method=input.method.toUpperCase();if(!METHODS.has(method))return json({error:"Unsupported method."},400,origin);let target;try{target=validUrl(input.url)}catch(e){return json({error:e.message},400,origin)}const body=typeof input.body==="string"?input.body:"";if(new TextEncoder().encode(body).length>256_000)return json({error:"Request body too large."},413,origin);if((method==="GET"||method==="DELETE")&&body)return json({error:"This method does not accept a body."},400,origin);const headers=new Headers();if(input.headers&&typeof input.headers==="object"&&!Array.isArray(input.headers))for(const [k,v] of Object.entries(input.headers)){if(typeof v!=="string"||BLOCKED.has(k.toLowerCase())||/[\r\n]/.test(k+v))continue;try{headers.set(k,v)}catch{return json({error:"Invalid request header."},400,origin)}}if(body&&!headers.has("content-type"))headers.set("Content-Type","application/json");const c=new AbortController(),timer=setTimeout(()=>c.abort(),TIMEOUT),started=Date.now();try{const r=await fetch(target.toString(),{method,headers,body:body||undefined,redirect:"manual",signal:c.signal}),rh={};for(const [k,v] of r.headers)if(!["set-cookie","set-cookie2"].includes(k.toLowerCase()))rh[k]=v;if(r.status>=300&&r.status<400){await r.body?.cancel();return json({error:"Upstream redirect blocked.",upstreamStatus:r.status,headers:rh,durationMs:Date.now()-started},200,origin)}const reader=r.body?.getReader(),chunks=[];let n=0;if(reader)while(true){const x=await reader.read();if(x.done)break;n+=x.value.byteLength;if(n>MAX_BYTES){await reader.cancel();return json({error:"Response exceeded 1 MB."},200,origin)}chunks.push(x.value)}const b=new Uint8Array(n);let off=0;for(const x of chunks){b.set(x,off);off+=x.length}const text=new TextDecoder().decode(b);let parsed=text;if((r.headers.get("content-type")||"").includes("json")){try{parsed=JSON.parse(text)}catch{}}return json({upstreamStatus:r.status,upstreamStatusText:r.statusText,headers:rh,body:parsed,durationMs:Date.now()-started},200,origin)}catch(e){return json({error:e.name==="AbortError"?"Request timed out.":"Could not reach target API.",durationMs:Date.now()-started},200,origin)}finally{clearTimeout(timer)}}};
