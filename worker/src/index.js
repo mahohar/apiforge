@@ -41,15 +41,15 @@ function pageElements(h,page){
 
 function movieCards(h,page){
  const base=new URL(page),items=[],seen=new Set();
- const blocks=[...h.matchAll(/<(article|div)\\b[^>]*(?:class|id)=[\"'][^\"']*(?:post-item|movie-item|film-item|movie-card|post-card)[^\"']*[\"'][^>]*>[\\s\\S]*?<\\/\\1\\s*>/gi)];
+ const blocks=[...h.matchAll(/<(article|div)\b[^>]*(?:class|id)=[\"'][^\"']*(?:post-item|movie-item|film-item|movie-card|post-card)[^\"']*[\"'][^>]*>[\s\S]*?<\/\1\s*>/gi)];
  for(const b of blocks){
-  const aTag=(b[0].match(/<a\\b[^>]*>/i)||[])[0];if(!aTag)continue;
-  const a=attrs(aTag),label=clean((b[0].match(/<h[1-6]\\b[^>]*>([\\s\\S]*?)<\\/h[1-6]>/i)||[])[1]||a.title||a["aria-label"]||"");
+  const aTag=(b[0].match(/<a\b[^>]*>/i)||[])[0];if(!aTag)continue;
+  const a=attrs(aTag),label=clean((b[0].match(/<h[1-6]\b[^>]*>([\s\S]*?)<\/h[1-6]>/i)||[])[1]||a.title||a["aria-label"]||"");
   if(!a.href||!label||blockedAction.test(label+" "+a.href))continue;
   try{const u=new URL(a.href,base);if(u.origin!==base.origin||seen.has(u.href))continue;seen.add(u.href);
-   const imgTag=(b[0].match(/<img\\b[^>]*>/i)||[])[0]||"",im=attrs(imgTag);
-   const date=(b[0].match(/<time\\b[^>]*datetime=[\"']([^\"']+)[\"']/i)||[])[1]||null;
-   const rating=(b[0].match(/(?:data-rating|rating)[\\s:=\"']+([0-9](?:\\.[0-9]+)?)/i)||[])[1]||null;
+   const imgTag=(b[0].match(/<img\b[^>]*>/i)||[])[0]||"",im=attrs(imgTag);
+   const date=(b[0].match(/<time\b[^>]*datetime=[\"']([^\"']+)[\"']/i)||[])[1]||null;
+   const rating=(b[0].match(/(?:data-rating|rating)[\s:=\"']+([0-9](?:\.[0-9]+)?)/i)||[])[1]||null;
    items.push({title:label.slice(0,240),url:u.href,poster:im.src||im["data-src"]||im["data-lazy-src"]||null,publishedAt:date,rating});
   }catch{}
   if(items.length>=60)break;
@@ -58,7 +58,7 @@ function movieCards(h,page){
 }
 function searchTarget(source,query,base){
  if(!source.searchPath)throw Error("This source has no configured public searchPath.");
- const path=String(source.searchPath).replace(/\\{query\\}/g,encodeURIComponent(query));
+ const path=String(source.searchPath).replace(/\{query\}/g,encodeURIComponent(query));
  const u=new URL(path,base.origin);if(u.origin!==base.origin)throw Error("Search path must remain on the configured source domain.");
  return u;
 }
@@ -68,7 +68,7 @@ function detect(v){const root=Array.isArray(v)?v[0]:v;if(!root||typeof root!=="o
 function authorized(env,req){if(!env.API_KEYS)return true;const token=(req.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");return !!token&&String(env.API_KEYS).split(",").map(x=>x.trim()).includes(token)}
 async function sourceApi(req,env,u,o){
  if(!authorized(env,req))return json({success:false,error:"Valid API key required."},401,o);
- const m=u.pathname.match(/^\\/api\\/([a-z0-9-]+)\\/(health|inspect|sitemap|home|search|detail|player)$/i);
+ const m=u.pathname.match(/^\/api\/([a-z0-9-]+)\/(health|inspect|sitemap|home|search|detail|player)$/i);
  const id=m?m[1]:(u.searchParams.get("source")||"");
  const action=m?m[2]:(u.pathname.endsWith("/health")?"health":u.pathname.endsWith("/sitemap")?"sitemap":"inspect");
  const s=sourceFor(env,id);
@@ -76,7 +76,7 @@ async function sourceApi(req,env,u,o){
  if(action==="player"){
   const raw=env.DEMO_VIDEO_URL;
   if(!raw)return json({success:false,error:"Set DEMO_VIDEO_URL to a video URL you own or are authorized to play."},503,o);
-  try{const v=validUrl(raw);return json({success:true,player:{url:v.toString(),type:/\\.m3u8(?:$|\\?)/i.test(v.pathname+v.search)?"hls":"file",authorizedSource:true}},200,o)}
+  try{const v=validUrl(raw);return json({success:true,player:{url:v.toString(),type:/\.m3u8(?:$|\?)/i.test(v.pathname+v.search)?"hls":"file",authorizedSource:true}},200,o)}
   catch(e){return json({success:false,error:e.message},500,o)}
  }
  if(action==="health"){
@@ -108,7 +108,7 @@ async function sourceApi(req,env,u,o){
   if(action==="inspect"||action==="detail"){
    const r=await getText(target.toString()),ct=r.response.headers.get("content-type")||"";
    if(ct.includes("xml")||target.pathname.endsWith(".xml"))return json({success:true,source:id,kind:"xml",contentType:ct,entries:sitemap(r.text,target,200)},200,o);
-   if(!ct.includes("html")&&!/\\.html?$/i.test(target.pathname))return json({success:true,source:id,kind:"other",contentType:ct,note:"Only public HTML metadata is parsed."},200,o);
+   if(!ct.includes("html")&&!/\.html?$/i.test(target.pathname))return json({success:true,source:id,kind:"other",contentType:ct,note:"Only public HTML metadata is parsed."},200,o);
    return json({success:true,source:id,kind:"html",contentType:ct,data:metadata(r.text,target.toString())},200,o)
   }
  }catch(e){return json({success:false,source:id,error:e.message},502,o)}
