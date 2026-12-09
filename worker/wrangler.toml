@@ -1,4 +1,4 @@
-name = "apiforge-gateway"
+name = "apiforge"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
 
