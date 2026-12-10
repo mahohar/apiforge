@@ -94,14 +94,14 @@ function safeHeaders(entries) {
   const out=[];
   for(const [key,value] of entries){
     if(!key||SENSITIVE_HEADER.test(key)||/token|secret|session|auth/i.test(key))continue;
-    if(typeof value!=="string"||/[\\r\\n]/.test(key+value))continue;
+    if(typeof value!=="string"||/[\r\n]/.test(key+value))continue;
     out.push([key,value]);
   }
   return out;
 }
 function importRequestObject(item) {
   const req=item.request||item, url=req.url, method=String(req.method||"GET").toUpperCase();
-  if(!url||!/^https:\\/\\//i.test(url))throw new Error("No valid HTTPS request URL found.");
+  if(!url||!/^https:\/\//i.test(url))throw new Error("No valid HTTPS request URL found.");
   const parsed=new URL(url); $("url").value=parsed.origin+parsed.pathname;
   $("method").value=["GET","POST","PUT","PATCH","DELETE"].includes(method)?method:"GET";
   $("paramsRows").innerHTML=""; parsed.searchParams.forEach((v,k)=>addRow("params",k,v));
@@ -114,7 +114,7 @@ function importRequestObject(item) {
 function parseCapture(value) {
   const data=typeof value==="string"?JSON.parse(value):value;
   if(data.log?.entries?.length){
-    const entries=data.log.entries.filter(x=>x.request?.url&&/^https:\\/\\//i.test(x.request.url));
+    const entries=data.log.entries.filter(x=>x.request?.url&&/^https:\/\//i.test(x.request.url));
     if(!entries.length)throw new Error("No HTTPS requests found in HAR.");
     importRequestObject(entries[entries.length-1]);
     return "HAR parsed: "+data.log.entries.length+" captured entries. Imported the latest HTTPS request; sensitive headers were removed.";
@@ -127,12 +127,12 @@ $("importBtn").onclick=()=>{
     const raw=$("curlInput").value.trim(); if(!raw)throw new Error("Paste cURL or HAR JSON first.");
     if(raw.startsWith("{"))$("importReport").textContent=parseCapture(raw);
     else{
-      const m=raw.match(/https?:\\/\\/[^\\s'"]+/);if(!m)throw new Error("No URL found.");
+      const m=raw.match(/https?:\/\/[^\s'"]+/);if(!m)throw new Error("No URL found.");
       const u=new URL(m[0].replace(/[),;]+$/,""));if(u.protocol!=="https:")throw new Error("Only HTTPS is supported.");
       $("url").value=u.origin+u.pathname;$("paramsRows").innerHTML="";u.searchParams.forEach((v,k)=>addRow("params",k,v));
-      const method=raw.match(/-X\\s+['"]?(GET|POST|PUT|PATCH|DELETE)['"]?/i);$("method").value=method?method[1].toUpperCase():"GET";
+      const method=raw.match(/-X\s+['"]?(GET|POST|PUT|PATCH|DELETE)['"]?/i);$("method").value=method?method[1].toUpperCase():"GET";
       $("headersRows").innerHTML="";
-      for(const x of raw.matchAll(/-H\\s+['"]([^'"]+)['"]/g)){const i=x[1].indexOf(":");if(i>0)safeHeaders([[x[1].slice(0,i).trim(),x[1].slice(i+1).trim()]]).forEach(([k,v])=>addRow("headers",k,v));}
+      for(const x of raw.matchAll(/-H\s+['"]([^'"]+)['"]/g)){const i=x[1].indexOf(":");if(i>0)safeHeaders([[x[1].slice(0,i).trim(),x[1].slice(i+1).trim()]]).forEach(([k,v])=>addRow("headers",k,v));}
       const body=raw.match(/(?:--data(?:-raw|-binary)?|-d)\\s+(['"])([\\s\\S]*?)\\1/);$("bodyInput").value=body?.[2]||"";if(body&&$("method").value==="GET")$("method").value="POST";
       renderSnippets();$("importReport").textContent="cURL imported. Review all fields before sending.";
     }
