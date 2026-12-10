@@ -118,7 +118,7 @@ $("sendBtn").onclick = async () => {
   try {
     const start = performance.now();
     const response = await fetch(API_GATEWAY_URL, { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(req) });
-    const data = await response.json(), elapsed = Math.round(performance.now() - start);
+    const rawResponse = await response.text(); let data; try { data = rawResponse ? JSON.parse(rawResponse) : { error: "Gateway returned an empty response.", raw: rawResponse }; } catch { data = { error: "Gateway returned non-JSON content.", raw: rawResponse.slice(0, 5000) }; } const elapsed = Math.round(performance.now() - start);
     $("statusValue").textContent = data.upstreamStatus ? data.upstreamStatus + " " + (data.upstreamStatusText || "") : response.status + " Gateway";
     $("timeValue").textContent = (data.durationMs ?? elapsed) + " ms";
     const bodyText = typeof data.body === "string" ? data.body : JSON.stringify(data.body ?? data.error ?? data, null, 2);
