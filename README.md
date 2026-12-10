@@ -2,6 +2,10 @@
 
 APIForge combines a browser API tester with a configurable Cloudflare Worker metadata adapter framework for websites you own or are authorized to inspect.
 
+## Deployment URLs
+- Dashboard: `https://apiforge.bsapi.workers.dev/` (existing frontend host)
+- API Worker: `https://apiforge-api.bsapi.workers.dev/`
+
 ## Endpoints
 - `GET /api/health` — Worker status
 - `GET /api/sources` — configured sources
