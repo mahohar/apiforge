@@ -133,7 +133,7 @@ $("importBtn").onclick=()=>{
       const method=raw.match(/-X\s+['"]?(GET|POST|PUT|PATCH|DELETE)['"]?/i);$("method").value=method?method[1].toUpperCase():"GET";
       $("headersRows").innerHTML="";
       for(const x of raw.matchAll(/-H\s+['"]([^'"]+)['"]/g)){const i=x[1].indexOf(":");if(i>0)safeHeaders([[x[1].slice(0,i).trim(),x[1].slice(i+1).trim()]]).forEach(([k,v])=>addRow("headers",k,v));}
-      const body=raw.match(/(?:--data(?:-raw|-binary)?|-d)\\s+(['"])([\\s\\S]*?)\\1/);$("bodyInput").value=body?.[2]||"";if(body&&$("method").value==="GET")$("method").value="POST";
+      const body=raw.match(/(?:--data(?:-raw|-binary)?|-d)\s+(['"])([\s\S]*?)\1/);$("bodyInput").value=body?.[2]||"";if(body&&$("method").value==="GET")$("method").value="POST";
       renderSnippets();$("importReport").textContent="cURL imported. Review all fields before sending.";
     }
   }catch(e){$("importReport").textContent="Import failed: "+e.message;toast(e.message);}
