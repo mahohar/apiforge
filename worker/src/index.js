@@ -34,9 +34,16 @@ function pageElements(h,page){
  }
  const headings=[...h.matchAll(/<h[1-6]\b[^>]*>([\s\S]*?)<\/h[1-6]>/gi)].map(m=>clean(m[1])).filter(Boolean).slice(0,30);
  const date=meta(h,"article:published_time")||(h.match(/<time\b[^>]*datetime=["']([^"']+)["']/i)||[])[1]||null;
+ const pagination=[],pageSeen=new Set();
+ for(const m of h.matchAll(/<a\b[^>]*>[\s\S]*?<\/a\s*>/gi)){
+  const tag=(m[0].match(/^<a\b[^>]*>/i)||[])[0]||"",a=attrs(tag),label=clean(m[0].replace(/^<a\b[^>]*>/i,"").replace(/<\/a\s*>$/i,"")),rel=(a.rel||"").toLowerCase();
+  if(!a.href||blockedAction.test(label+" "+a.href)||!(/(^|\s)(next|prev|previous)(\s|$)/i.test(rel)||/^(next|older|newer|›|»|\u203a|\u00bb)$/i.test(label)||/^(page\s*)?\d+$/i.test(label)))continue;
+  try{const v=new URL(a.href,base);if(v.origin!==base.origin||pageSeen.has(v.href))continue;pageSeen.add(v.href);pagination.push({label:label.slice(0,80)||rel||"page",rel:rel||null,url:v.href})}catch{}
+  if(pagination.length>=30)break;
+ }
  const article=(h.match(/<(?:article|main)\b[^>]*>([\s\S]*?)<\/(?:article|main)>/i)||[])[1]||"";
  const textContent=clean(article||h.replace(/<script\b[\s\S]*?<\/script>/gi," ").replace(/<style\b[\s\S]*?<\/style>/gi," "));
- return {links,buttons,images,headings,publishedAt:date,contentExcerpt:textContent.slice(0,3500)};
+ return {links,buttons,images,headings,publishedAt:date,pagination,contentExcerpt:textContent.slice(0,3500)};
 }
 
 function movieCards(h,page){
@@ -62,7 +69,16 @@ function searchTarget(source,query,base){
  const u=new URL(path,base.origin);if(u.origin!==base.origin)throw Error("Search path must remain on the configured source domain.");
  return u;
 }
-function metadata(h,page){const ld=jsonLd(h),m=ld.find(x=>/Movie|TVEpisode|TVSeries/i.test(String(x["@type"])))||{};const title=meta(h,"og:title")||m.name||(h.match(/<title[^>]*>([\s\S]*?)<\/title>/i)||[])[1]||"";const desc=meta(h,"og:description")||meta(h,"description")||m.description||"";const image=meta(h,"og:image")||(typeof m.image==="string"?m.image:m.image?.url)||"";const y=String(m.datePublished||meta(h,"article:published_time")||"").slice(0,4);const extra=pageElements(h,page);return {title:clean(title),description:clean(desc),poster:image,year:/^\d{4}$/.test(y)?y:null,genres:m.genre?(Array.isArray(m.genre)?m.genre:[m.genre]):[],languages:m.inLanguage?(Array.isArray(m.inLanguage)?m.inLanguage:[m.inLanguage]):[],pageUrl:page,publishedAt:extra.publishedAt,headings:extra.headings,contentExcerpt:extra.contentExcerpt,images:extra.images,navigationLinks:extra.links,buttons:extra.buttons,linkPolicy:"Same-origin navigation links only; media/download/play destinations are excluded."}}
+function metadata(h,page){
+ const ld=jsonLd(h),m=ld.find(x=>/Movie|TVEpisode|TVSeries/i.test(String(x["@type"])))||{};
+ const title=meta(h,"og:title")||m.name||(h.match(/<title[^>]*>([\s\S]*?)<\/title>/i)||[])[1]||"";
+ const desc=meta(h,"og:description")||meta(h,"description")||m.description||"";
+ const image=meta(h,"og:image")||(typeof m.image==="string"?m.image:m.image?.url)||"";
+ const published=m.datePublished||m.uploadDate||m.dateCreated||meta(h,"article:published_time")||meta(h,"date")||null;
+ const modified=m.dateModified||meta(h,"article:modified_time")||null;
+ const y=String(published||"").slice(0,4),extra=pageElements(h,page);
+ return {title:clean(title),description:clean(desc),poster:image,year:/^\d{4}$/.test(y)?y:null,genres:m.genre?(Array.isArray(m.genre)?m.genre:[m.genre]):[],languages:m.inLanguage?(Array.isArray(m.inLanguage)?m.inLanguage:[m.inLanguage]):[],pageUrl:page,publishedAt:published||extra.publishedAt,modifiedAt:modified,pagination:extra.pagination,headings:extra.headings,contentExcerpt:extra.contentExcerpt,images:extra.images,navigationLinks:extra.links,buttons:extra.buttons,linkPolicy:"Same-origin public navigation only; media, streaming and download destinations are excluded."};
+}
 function sitemap(xml,base,limit=200){const out=[];for(const m of xml.matchAll(/<url>([\s\S]*?)<\/url>/gi)){const loc=(m[1].match(/<loc>([\s\S]*?)<\/loc>/i)||[])[1];const lm=(m[1].match(/<lastmod>([\s\S]*?)<\/lastmod>/i)||[])[1];if(loc){try{const u=new URL(entity(loc.trim()));if(u.origin===base.origin)out.push({url:u.toString(),lastmod:lm?clean(lm):null})}catch{}}if(out.length>=limit)break}return out}
 function detect(v){const root=Array.isArray(v)?v[0]:v;if(!root||typeof root!=="object")return {format:typeof v,fields:[],mapping:{},confidence:"low"};const keys=Object.keys(root),aliases={title:["title","name","movie_name","post_title","original_title"],poster:["poster","poster_url","image","image_url","thumbnail","cover"],description:["description","overview","summary","content","plot"],year:["year","release_year","releasedate","datepublished"],genres:["genres","genre","categories"],languages:["languages","language","inlanguage"]},mapping={};for(const [k,names] of Object.entries(aliases)){const f=keys.find(x=>names.includes(x.toLowerCase()));if(f)mapping[k]=f}const n=Object.keys(mapping).length;return {format:Array.isArray(v)?"json-array":"json-object",fields:keys,mapping,confidence:n>=3?"high":n?"medium":"low"}}
 function authorized(env,req){if(!env.API_KEYS)return true;const token=(req.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");return !!token&&String(env.API_KEYS).split(",").map(x=>x.trim()).includes(token)}
