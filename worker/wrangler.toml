@@ -1,6 +1,7 @@
 name = "apiforge-api"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
+keep_vars = true
 
 [vars]
 ALLOWED_ORIGIN = "*"
