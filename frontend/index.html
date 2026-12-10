@@ -27,11 +27,11 @@
         <div class="panel request-panel">
           <div class="panel-head"><div><span class="step">01</span><strong>Request builder</strong></div><button class="text-button" id="clearBtn">Clear</button></div>
           <div class="request-line"><select id="method" aria-label="HTTP method"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option></select><input id="url" type="url" placeholder="https://api.example.com/v1/resource" autocomplete="url" /><button class="send-btn" id="sendBtn">Send request <span>→</span></button></div>
-          <div class="tab-row"><button class="tab active" data-tab="params">Params</button><button class="tab" data-tab="headers">Headers</button><button class="tab" data-tab="body">Body</button><button class="tab" data-tab="import">Import cURL</button></div>
+          <div class="tab-row"><button class="tab active" data-tab="params">Params</button><button class="tab" data-tab="headers">Headers</button><button class="tab" data-tab="body">Body</button><button class="tab" data-tab="import">F12 / HAR Import</button></div>
           <div class="tab-content" id="paramsPane"><div class="subhead"><span>QUERY PARAMETERS</span><button class="add-btn" data-add="params">+ Add</button></div><div id="paramsRows" class="kv-list"></div></div>
           <div class="tab-content hidden" id="headersPane"><div class="subhead"><span>REQUEST HEADERS</span><button class="add-btn" data-add="headers">+ Add</button></div><div id="headersRows" class="kv-list"></div><p class="hint">Authorization headers are used for this request only. Never share them publicly.</p></div>
           <div class="tab-content hidden" id="bodyPane"><div class="subhead"><span>JSON REQUEST BODY</span><span class="muted">application/json</span></div><textarea id="bodyInput" spellcheck="false" placeholder='{ "name": "APIForge" }'></textarea></div>
-          <div class="tab-content hidden" id="importPane"><div class="subhead"><span>PASTE A cURL COMMAND</span></div><textarea id="curlInput" spellcheck="false" placeholder="curl -X GET 'https://api.example.com/v1/items'"></textarea><button class="secondary-btn" id="importBtn">Import request</button></div>
+          <div class="tab-content hidden" id="importPane"><div class="subhead"><span>IMPORT FROM DEVTOOLS</span><span class="muted">HAR / cURL / JSON</span></div><textarea id="curlInput" spellcheck="false" placeholder="Paste a cURL command, HAR JSON export, or a single request object…"></textarea><div class="import-actions"><button class="secondary-btn" id="importBtn">Analyze & import</button><label class="file-btn">Choose HAR file<input id="harFile" type="file" accept=".har,.json,application/json" hidden></label></div><p class="hint">Sensitive headers (Cookie, Authorization, CSRF, API keys) are skipped. Add credentials manually only for APIs you are authorized to test.</p><div id="importReport" class="import-report" aria-live="polite">Ready to inspect a request capture.</div></div>
           <div class="notice"><span>ⓘ</span><p>Only test APIs you own or are authorized to use. APIForge does not bypass authentication or access controls.</p></div>
         </div>
         <div class="panel response-panel">
@@ -40,7 +40,7 @@
           <div class="response-tabs"><button class="response-tab active" data-response="response">Body</button><button class="response-tab" data-response="responseHeaders">Headers</button></div>
           <pre id="responseBody" class="response-view"><span class="placeholder">Your API response will appear here.</span></pre>
           <pre id="responseHeaders" class="response-view hidden"><span class="placeholder">Response headers will appear here.</span></pre>
-          <div class="response-foot"><span id="responseMessage">Waiting for request</span><button class="text-button" id="copyResponse">Copy response</button></div>
+          <div class="response-foot"><span id="responseMessage">Waiting for request</span><button class="text-button" id="copyResponse">Copy response</button></div><div id="redirectPanel" class="redirect-panel hidden"></div>
         </div>
       </section>
       <section class="panel snippets">
