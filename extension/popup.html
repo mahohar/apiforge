@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>APIForge Capture</title><link rel="stylesheet" href="popup.css"></head>
+<body>
+  <main>
+    <header><div class="mark">AF</div><div><h1>APIForge Capture</h1><p>Network recipe builder</p></div></header>
+    <div class="tab" id="tabInfo">Choose a website tab to begin.</div>
+    <label class="toggle"><input type="checkbox" id="sensitive"> Include cookies/auth headers (sensitive)</label>
+    <div class="actions">
+      <button id="start" class="primary">Start capture</button>
+      <button id="stop" disabled>Stop</button>
+    </div>
+    <div class="stats"><span id="state">Idle</span><strong id="count">0 requests</strong></div>
+    <p class="hint">Captures requests from the selected tab using Chrome DevTools Protocol. Chrome shows a debugger access notice.</p>
+    <div class="exports">
+      <button id="recipe" disabled>Export capture-recipe.json</button>
+      <button id="worker" disabled>Export worker.js</button>
+    </div>
+    <button id="clear" class="quiet">Clear captured data</button>
+    <p id="message" role="status"></p>
+    <footer>Only inspect websites and APIs you are authorized to test. Review exports for secrets.</footer>
+  </main>
+  <script type="module" src="popup.js"></script>
+</body></html>
