@@ -18,6 +18,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         });
         sessions.set(tabId, {
           startedAt: Date.now(),
+          active: true,
           includeSensitiveHeaders: Boolean(message.includeSensitiveHeaders),
           requests: new Map(),
           records: []
@@ -50,7 +51,8 @@ async function stopCapture(tabId) {
   if (!sessions.has(tabId)) return;
   try { await chrome.debugger.sendCommand({ tabId }, "Network.disable"); } catch {}
   try { await chrome.debugger.detach({ tabId }); } catch {}
-  sessions.delete(tabId);
+  const session = sessions.get(tabId);
+  if (session) session.active = false;
 }
 
 chrome.debugger.onEvent.addListener((source, method, params) => {
@@ -121,7 +123,7 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
 });
 
 chrome.debugger.onDetach.addListener(source => {
-  if (source.tabId) sessions.delete(source.tabId);
+  if (source.tabId) { const session = sessions.get(source.tabId); if (session) session.active = false; }
 });
 
 function decodeBase64(value) {
