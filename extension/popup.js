@@ -1,10 +1,18 @@
+import { generateWorker } from "./lib/worker-generator.js";
+import { deployWorker } from "./lib/deploy.js";
 const $ = id => document.getElementById(id);
-let tabId = null, pageUrl = "";
+let tabId = null, pageUrl = "", currentRecipe = null, currentWorker = null;
 async function init() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab?.id) { $("tabInfo").textContent = "No active tab."; return; }
   tabId = tab.id; pageUrl = tab.url || "";
   $("tabInfo").textContent = pageUrl;
+  const saved = await chrome.storage.local.get(["apiforgeCloudflare"]);
+  if (saved.apiforgeCloudflare) {
+    $("accountId").value = saved.apiforgeCloudflare.accountId || "";
+    $("apiToken").value = saved.apiforgeCloudflare.apiToken || "";
+    $("rememberCredentials").checked = true;
+  }
   await refresh();
 }
 async function send(type, extra = {}) {
@@ -15,11 +23,17 @@ async function send(type, extra = {}) {
 async function refresh() {
   try {
     const result = await send("GET_CAPTURE");
-    const count = result.records.length;
-    $("count").textContent = count + " captured requests";
-    $("recipe").disabled = count === 0;
-    $("worker").disabled = count === 0;
+    $("count").textContent = result.records.length + " captured requests";
+    $("recipe").disabled = result.records.length === 0;
+    $("worker").disabled = result.records.length === 0;
+    $("deploy").disabled = result.records.length === 0;
   } catch (error) { $("message").textContent = error.message; }
+}
+async function build() {
+  const { recipe } = await send("BUILD_RECIPE");
+  currentRecipe = recipe;
+  currentWorker = generateWorker(recipe);
+  return { recipe, worker: currentWorker };
 }
 $("start").addEventListener("click", async () => {
   try {
@@ -38,23 +52,40 @@ $("stop").addEventListener("click", async () => {
   } catch (error) { $("message").textContent = error.message; }
 });
 $("clear").addEventListener("click", async () => {
-  try { await send("CLEAR_CAPTURE"); await refresh(); $("message").textContent = "Capture cleared."; }
+  try { await send("CLEAR_CAPTURE"); currentRecipe = currentWorker = null; await refresh(); $("message").textContent = "Capture cleared."; }
   catch (error) { $("message").textContent = error.message; }
 });
 $("recipe").addEventListener("click", async () => {
-  try {
-    const { recipe } = await send("BUILD_RECIPE");
-    download("capture-recipe.json", JSON.stringify(recipe, null, 2), "application/json");
-    $("message").textContent = "Recipe exported.";
-  } catch (error) { $("message").textContent = error.message; }
+  try { const { recipe } = await build(); download("capture-recipe.json", JSON.stringify(recipe, null, 2), "application/json"); $("message").textContent = "Recipe exported."; }
+  catch (error) { $("message").textContent = error.message; }
 });
 $("worker").addEventListener("click", async () => {
+  try { const { worker } = await build(); download("worker.js", worker, "text/javascript"); $("message").textContent = "Worker generated. Review source and allowed hosts."; }
+  catch (error) { $("message").textContent = error.message; }
+});
+$("rememberCredentials").addEventListener("change", async () => {
+  if (!$("rememberCredentials").checked) {
+    await chrome.storage.local.remove("apiforgeCloudflare");
+    $("deployResult").textContent = "Saved credentials removed from this device.";
+  }
+});
+$("deploy").addEventListener("click", async () => {
+  $("deploy").disabled = true;
+  $("deployResult").textContent = "Building Worker and connecting to Cloudflare…";
   try {
-    const { recipe } = await send("BUILD_RECIPE");
-    const { generateWorker } = await import("./lib/worker-generator.js");
-    download("worker.js", generateWorker(recipe), "text/javascript");
-    $("message").textContent = "Worker exported. Review the host allowlist before deployment.";
-  } catch (error) { $("message").textContent = error.message; }
+    const accountId = $("accountId").value.trim(), apiToken = $("apiToken").value.trim();
+    const scriptName = $("workerName").value.trim();
+    const { worker } = await build();
+    const result = await deployWorker({ accountId, apiToken, scriptName, source: worker });
+    if ($("rememberCredentials").checked) {
+      await chrome.storage.local.set({ apiforgeCloudflare: { accountId, apiToken } });
+    } else {
+      await chrome.storage.local.remove("apiforgeCloudflare");
+    }
+    $("deployResult").textContent = result.url ? "Deployed: " + result.url : result.message + " Worker subdomain could not be read; check Cloudflare dashboard.";
+  } catch (error) {
+    $("deployResult").textContent = error.message;
+  } finally { $("deploy").disabled = false; }
 });
 function download(filename, content, type) {
   const blob = new Blob([content], { type });
