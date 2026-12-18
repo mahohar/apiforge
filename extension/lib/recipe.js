@@ -9,6 +9,7 @@ export function buildRecipe(records, pageUrl = "") {
       if (isVolatileParameter(key)) continue;
       if (/^(?:referer|origin|content-type|accept|x-requested-with|user-agent)$/i.test(key)) headersTemplate[key] = value;
     }
+    const body = generalizeBody(record.postData);
     return {
       id: "step_" + (index + 1),
       name: inferName(record, index),
@@ -17,8 +18,9 @@ export function buildRecipe(records, pageUrl = "") {
         url_template: generalized.template,
         method: record.method || "GET",
         headers_template: headersTemplate,
-        query_template: record.query || {},
-        body_template: record.postData || null
+        query_template: generalized.query_template || {},
+        body_template: body.template,
+        body_placeholders: body.placeholders
       },
       response: {
         status: record.status,
@@ -30,8 +32,8 @@ export function buildRecipe(records, pageUrl = "") {
         initiator_url: record.initiator?.url || null,
         request_id: record.requestId
       },
-      placeholders: generalized.placeholders,
-      sample_values: generalized.sample_values
+      placeholders: [...new Set([...generalized.placeholders, ...body.placeholders])],
+      sample_values: [...generalized.sample_values, ...body.sample_values]
     };
   });
   const placeholders = [...new Set(steps.flatMap(s => s.placeholders))];
@@ -49,7 +51,7 @@ export function buildRecipe(records, pageUrl = "") {
       version: "1.0.0",
       captured_at: new Date().toISOString(),
       page_url: pageUrl,
-      privacy: "Authorization and cookie headers are excluded by default. Sample values are metadata only.",
+      privacy: "Authorization and cookie headers are excluded by default. Captured dynamic values are metadata only.",
       limitations: [
         "Client-side obfuscated player logic may require a browser/session relay.",
         "Browser challenges and short-lived signed tokens cannot generally be reproduced by a plain Worker.",
@@ -57,6 +59,43 @@ export function buildRecipe(records, pageUrl = "") {
       ]
     }
   };
+}
+
+function generalizeBody(raw) {
+  if (!raw) return { template: null, placeholders: [], sample_values: [] };
+  try {
+    const value = JSON.parse(raw);
+    const placeholders = new Set(), sample_values = [];
+    function walk(node, key = "") {
+      if (Array.isArray(node)) return node.map(item => walk(item, key));
+      if (node && typeof node === "object") {
+        const out = {};
+        for (const [childKey, child] of Object.entries(node)) {
+          if (isVolatileParameter(childKey)) {
+            sample_values.push({ key: childKey, value: child, volatile: true, location: "body" });
+            continue;
+          }
+          out[childKey] = walk(child, childKey);
+        }
+        return out;
+      }
+      if (typeof node === "string" || typeof node === "number") {
+        const name = /^(?:q|query|search|keyword|term)$/i.test(key) ? "query"
+          : /^(?:url|input_url)$/i.test(key) ? "input_url"
+          : /(?:post|movie|video|item).*id|^id$/i.test(key) ? "post_id"
+          : null;
+        if (name) {
+          placeholders.add(name);
+          sample_values.push({ placeholder: name, value: node, location: "body" });
+          return "{" + name + "}";
+        }
+      }
+      return node;
+    }
+    return { template: JSON.stringify(walk(value)), placeholders: [...placeholders], sample_values };
+  } catch {
+    return { template: raw, placeholders: [], sample_values: [] };
+  }
 }
 
 function inferName(record, index) {
