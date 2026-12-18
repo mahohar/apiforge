@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>APIForge Capture</title><link rel="stylesheet" href="popup.css"></head>
+<body>
+  <main>
+    <header><div class="mark">AF</div><div><h1>APIForge Capture</h1><p>Capture · Build · Deploy</p></div></header>
+    <div class="tab" id="tabInfo">Choose a website tab to begin.</div>
+    <label class="toggle"><input type="checkbox" id="sensitive"> Include cookies/auth headers (sensitive)</label>
+    <div class="actions"><button id="start" class="primary">Start capture</button><button id="stop" disabled>Stop</button></div>
+    <div class="stats"><span id="state">Idle</span><strong id="count">0 captured requests</strong></div>
+    <p class="hint">Capture authorized API workflows in this tab. Chrome will show a debugger access notice.</p>
+    <div class="exports">
+      <button id="recipe" disabled>Export recipe JSON</button>
+      <button id="worker" disabled>Generate Worker</button>
+    </div>
+    <section class="deploy">
+      <h2>Cloudflare deployment</h2>
+      <label>Account ID<input id="accountId" autocomplete="off" placeholder="32-character Account ID"></label>
+      <label>API Token<input id="apiToken" type="password" autocomplete="new-password" placeholder="Cloudflare API Token"></label>
+      <label>Worker name<input id="workerName" value="apiforge-api" maxlength="60"></label>
+      <label class="toggle"><input id="rememberCredentials" type="checkbox"> Save credentials on this device</label>
+      <button id="deploy" class="primary" disabled>Deploy to Cloudflare</button>
+      <p class="hint">Token is stored locally only when you opt in. Never share exports containing secrets.</p>
+      <p id="deployResult" role="status"></p>
+    </section>
+    <button id="clear" class="quiet">Clear captured data</button>
+    <p id="message" role="status"></p>
+    <footer>Use only on websites and APIs you are authorized to inspect and reuse. Review generated code before deployment.</footer>
+  </main>
+  <script type="module" src="popup.js"></script>
+</body></html>

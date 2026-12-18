@@ -1,0 +1,21 @@
+name: APIForge Extension Tests
+on:
+  pull_request:
+    paths: ["extension/**", ".github/workflows/extension-tests.yml"]
+  push:
+    branches: [main]
+    paths: ["extension/**", ".github/workflows/extension-tests.yml"]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax check
+        working-directory: extension
+        run: npm run check
+      - name: Unit tests
+        working-directory: extension
+        run: npm test
