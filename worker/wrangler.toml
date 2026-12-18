@@ -1,4 +1,4 @@
-name = "apiforge-api"
+name = "apiforge"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
 keep_vars = true
@@ -8,3 +8,5 @@ ALLOWED_ORIGIN = "*"
 # Set SOURCE_CONFIG in Cloudflare Worker Variables as JSON.
 # Example for a domain you own or are authorized to inspect:
 # {"my-source":{"domains":["example.com"],"sitemapPath":"/sitemap.xml","healthPath":"/"}}
+
+[previews]
