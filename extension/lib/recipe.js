@@ -109,6 +109,18 @@ function safeBodySample(body) {
   if (!body) return null;
   try {
     const parsed = JSON.parse(body);
-    const redact = value => {\n      if (Array.isArray(value)) return value.map(redact);\n      if (value && typeof value === "object") {\n        const out = {};\n        for (const [key, child] of Object.entries(value)) {\n          if (isVolatileParameter(key) || /password|secret|credential|auth/i.test(key)) out[key] = "[REDACTED]";\n          else out[key] = redact(child);\n        }\n        return out;\n      }\n      return value;\n    };\n    return JSON.stringify(redact(parsed)).slice(0, 4000);
+    const redact = value => {
+      if (Array.isArray(value)) return value.map(redact);
+      if (value && typeof value === "object") {
+        const out = {};
+        for (const [key, child] of Object.entries(value)) {
+          if (isVolatileParameter(key) || /password|secret|credential|auth/i.test(key)) out[key] = "[REDACTED]";
+          else out[key] = redact(child);
+        }
+        return out;
+      }
+      return value;
+    };
+    return JSON.stringify(redact(parsed)).slice(0, 4000);
   } catch { return String(body).slice(0, 1000); }
 }
